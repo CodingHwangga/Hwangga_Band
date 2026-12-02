@@ -15,6 +15,6 @@ def init_display():
     disp = st7789.ST7789(
         board.SPI(), width=WIDTH, height=HEIGHT, rotation=0,
         x_offset=0, y_offset=80,
-        cs=cs, dc=dc, rst=rst, baudrate=24000000,
+        cs=cs, dc=dc, rst=rst, baudrate=48000000,
     )
     return disp, backlight
