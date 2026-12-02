@@ -1,22 +1,43 @@
 """황가밴드: 화면 흐름 (타이틀 → 무대 선택 → 플레이 → 결과 → 스토리 → 엔딩)"""
+import os, sys, signal
+from PIL import Image, ImageEnhance
+from display import WIDTH, HEIGHT
 from graphics import arrow, COLORS
 from stages import STAGES
 from play import Play
-import save, audio
+import save, audio, calibrate
 from ui import (disp, backlight, controls, img, draw, small, mid, big, huge, ksmall, kmid,
-                YELLOW, GREEN, RED, text_c, clear)
+                WHITE, YELLOW, GREEN, RED, text_c, clear)
+
+# 서비스가 멈출 때(SIGTERM)도 finally가 실행되게: 신호를 받으면 정상 종료로 바꿈
+signal.signal(signal.SIGTERM, lambda *args: sys.exit(0))
 
 # ========== 화면: 타이틀 ==========
+def load_title_bg():
+    """assets/title.png 가 있으면 배경으로, 없으면 None"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "title.png")
+    if not os.path.exists(path):
+        return None
+    im = Image.open(path).convert("RGB").resize((WIDTH, HEIGHT), Image.LANCZOS)
+    return ImageEnhance.Brightness(im).enhance(1.0)
+
+TITLE_BG = load_title_bg()            # 시작할 때 한 번만 읽어 둠
+
 def title_screen():
-    clear()
-    text_c("HWANGGA", 70, huge, YELLOW)
-    text_c("BAND", 105, huge, YELLOW)
-    text_c("황가밴드의 슈퍼스타 성장기", 140, ksmall)
-    for lane in range(4):
-        arrow(draw, lane, 185, fill=COLORS[lane])
-    text_c("PRESS A", 222, mid)
+    """A면 'start', B면 'sync'"""
+    if TITLE_BG:
+        img.paste(TITLE_BG)
+    else:
+        clear()
+        for lane in range(4):
+            arrow(draw, lane, 178, fill=COLORS[lane])
+    text_c("HWANGGA", 62, huge, YELLOW, stroke=3)
+    text_c("BAND", 97, huge, YELLOW, stroke=3)
+    text_c("황가밴드의 슈퍼스타 성장기", 130, ksmall, stroke=2)
+    text_c("PRESS A", 205, mid, WHITE, stroke=2)
+    text_c("B: 싱크 조절", 226, ksmall, (200, 200, 200), stroke=2)
     disp.image(img)
-    controls.wait_for("A")
+    return "start" if controls.wait_for("A", "B") == "A" else "sync"
 
 # ========== 화면: 무대 선택 ==========
 def stage_screen(data, sel):
@@ -114,14 +135,17 @@ try:
     data = save.load()
     sel = 0
     while True:
-        title_screen()
+        action = title_screen()
+        if action == "sync":                       # B → 싱크 조절
+            calibrate.run(data)
+            continue
         while True:
             s = stage_screen(data, sel)
             if s is None:                          # B → 타이틀
                 break
             sel = s
             while True:
-                sc = Play(s, data.get("offset", 0.0)).run()     # ★ 싱크 값 넘겨주기
+                sc = Play(s, data.get("offset", 0.0)).run()     # 싱크 값 넘겨주기
                 if sc is None:                     # 플레이 중 B → 무대 선택
                     break
                 action = result_screen(sc, s, data)
@@ -134,8 +158,10 @@ try:
                     sel = min(s + 1, len(STAGES) - 1)
                 break
 except KeyboardInterrupt:
-    backlight.value = False
     print("종료")
 finally:
     audio.stop()
+    clear()
+    disp.image(img)
+    backlight.value = False
     controls.close()

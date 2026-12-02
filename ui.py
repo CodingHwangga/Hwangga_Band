@@ -37,8 +37,10 @@ def lighter(color):
 def darker(color, k=0.5):
     return tuple(int(c * k) for c in color)
 
-def text_c(text, y, font, fill=WHITE):
-    draw.text((WIDTH // 2, y), text, font=font, anchor="mm", fill=fill)
+def text_c(text, y, font, fill=WHITE, stroke=0):
+    """가운데 정렬 글자. stroke를 주면 검은 테두리 (배경 그림 위에서 잘 보이게)"""
+    draw.text((WIDTH // 2, y), text, font=font, anchor="mm", fill=fill,
+              stroke_width=stroke, stroke_fill=(0, 0, 0))
 
 def clear():
     draw.rectangle((0, 0, WIDTH, HEIGHT), fill=BG)
