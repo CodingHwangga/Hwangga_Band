@@ -2,6 +2,7 @@ POINTS = {"PERFECT": 300, "GREAT": 200, "GOOD": 100, "HOLD OK": 200}
 HYPE_GAIN = {"PERFECT": 3, "GREAT": 2, "GOOD": 1, "HOLD OK": 2}
 HYPE_LOSS = 8
 HYPE_START = 50
+EMPTY_LOSS = 2        # 헛누름(노트가 없는데 누름) 감점
 
 class Score:
     def __init__(self, notes):
@@ -38,3 +39,7 @@ class Score:
         if a >= 0.85: return "A"
         if a >= 0.70: return "B"
         return "C"
+
+    def empty(self):
+        """헛누름: 점수·콤보는 그대로, HYPE만 조금 깎음"""
+        self.hype = max(0, self.hype - EMPTY_LOSS)

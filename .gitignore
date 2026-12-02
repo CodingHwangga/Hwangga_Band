@@ -2,3 +2,11 @@ __pycache__/
 *.pyc
 *_save.json
 songs/*.wav
+songs/*secret*
+assets/bg_secret.png
+
+
+
+
+
+

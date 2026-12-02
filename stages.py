@@ -15,4 +15,9 @@ STAGES = [
     {"name": "SPACE CONCERT", "kr": "우주 콘서트","theme": "space",
      "bpm": 144, "scroll": 1.1, "eighth": 0.35, "hold": 0.15, "call": 0.10, "fans": 1000000,
      "story": ["온 우주가 노래했다.", "황가밴드,", "우주 최고의 슈퍼스타가 되다."]},
+     
 ]
+# 비밀 무대 (무대 선택 화면에는 안 나옴, 타이틀에서 비밀 커맨드로만)
+SECRET = {"name": "secret", "kr": "비밀 무대", "theme": "secret",
+          "bpm": 144, "scroll": 1.25, "eighth": 0.3, "hold": 0.15, "call": 0.08,
+          "fans": 20000, "story": []}

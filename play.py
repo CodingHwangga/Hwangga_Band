@@ -10,6 +10,8 @@ import audio
 from ui import (disp, controls, img, draw, small, mid, big,
                 WHITE, YELLOW, GREEN, RED, lighter, darker, text_c)
 
+from stages import STAGES, SECRET
+ALL_STAGES = STAGES + [SECRET]        # 번호로 찾을 때: 0~4 보통 무대, 5 비밀 무대
 SONG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "songs")
 
 # ========== 게임 설정 ==========
@@ -33,7 +35,7 @@ def judge(err):
 
 def load_chart(stage_idx):
     """songs/chart_테마.json 이 있으면 그 채보+곡, 없으면 예전처럼 랜덤 채보(소리 없음)"""
-    stg = STAGES[stage_idx]
+    stg = ALL_STAGES[stage_idx]
     path = os.path.join(SONG_DIR, f"chart_{stg['theme']}.json")
     if os.path.exists(path):
         with open(path) as f:
@@ -50,10 +52,11 @@ def load_chart(stage_idx):
 class Play:
     def __init__(self, stage_idx, offset=0.0):
         self.idx = stage_idx
-        self.stg = STAGES[stage_idx]
+        self.stg = ALL_STAGES[stage_idx]
         self.scroll = self.stg["scroll"]                       # 무대가 속도를 정함
         self.px_per_sec = (HEIGHT + 20 - RECEPTOR_Y) / self.scroll
-        self.offset = offset                                   # 소리 지연 (싱크 조절 값)
+        self.offset = offset                                  # 소리 지연 (싱크 조절 값)
+        self.bad = [-9.0] * 4                                  # 헛누름한 시각 (판정선을 빨갛게)
 
         c = load_chart(stage_idx)
         self.notes, self.song = c["notes"], c["song"]
@@ -95,6 +98,7 @@ class Play:
         return RECEPTOR_Y + (note_t - t) * self.px_per_sec
 
     # ---------- ① 눌린 순간 판정 ----------
+    # ---------- ① 눌린 순간 판정 ----------
     def on_press(self, name, pt, t):
         if name == "A":                                        # 호응 노트
             for n in self.notes:
@@ -104,7 +108,8 @@ class Play:
                         n["hit"] = j
                         self.sc.add(j)
                         self.show(j, t)
-                        break
+                        return
+            self.sc.empty()                                    # 맞힌 호응 노트가 없으면 헛누름
             return
         if name not in LANE_NAMES:
             return
@@ -120,7 +125,9 @@ class Play:
                     if n["type"] == "hold":
                         n["last_on"] = t
                         self.holding.append(n)
-                    break
+                    return
+        self.sc.empty()                                        # 맞힌 노트가 없으면 헛누름
+        self.bad[lane] = t
 
     # ---------- ② 롱노트 유지 확인 ----------
     def update_holds(self, held, t):
@@ -152,7 +159,9 @@ class Play:
         img.paste(self.bgs[level][beat_frame])
 
         for lane in range(4):                                             # 누른 판정선 밝게
-            if t - self.flash[lane] < 0.08 or LANE_NAMES[lane] in held:
+            if t - self.bad[lane] < 0.1:                                  # 헛누름은 빨갛게
+                arrow(draw, lane, RECEPTOR_Y, fill=(150, 20, 20))
+            elif t - self.flash[lane] < 0.08 or LANE_NAMES[lane] in held:
                 arrow(draw, lane, RECEPTOR_Y, fill=lighter(COLORS[lane]))
 
         for n in self.notes:                                              # 롱노트 몸통
@@ -171,7 +180,10 @@ class Play:
         for n in self.notes:                                              # 노트 머리
             dt = n["t"] - t
             if n["hit"] is None and n["type"] != "call" and -0.2 < dt < self.scroll + 0.1:
-                arrow(draw, n["lane"], self.y_of(n["t"], t), fill=COLORS[n["lane"]], outline=WHITE)
+                color = COLORS[n["lane"]]
+                if n.get("beep"):                                         # 삡 노트: 경광등처럼 빨강/파랑 깜빡
+                    color = (255, 40, 40) if int(t * 8) % 2 else (40, 120, 255)
+                arrow(draw, n["lane"], self.y_of(n["t"], t), fill=color, outline=WHITE)
 
         for n in self.notes:                                              # 호응 노트
             dt = n["t"] - t
@@ -189,7 +201,8 @@ class Play:
             text_c(f"{sc.combo} COMBO", 138, small)
 
         draw.text((6, 6), f"{sc.score:06d}", font=small, fill=WHITE)
-        draw.text((70, 6), f"STAGE {self.idx + 1}", font=small, fill=(255, 170, 0))
+        label = "SECRET" if self.stg is SECRET else f"STAGE {self.idx + 1}"
+        draw.text((70, 6), label, font=small, fill=(255, 170, 0))
         draw.text((132, 6), "HYPE", font=small, fill=YELLOW)
         draw.rectangle((172, 8, 234, 18), outline=WHITE)
         bar = RED if sc.hype < 30 else (255, 170, 0) if sc.hype < 70 else GREEN

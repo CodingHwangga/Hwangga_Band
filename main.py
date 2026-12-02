@@ -1,9 +1,9 @@
 """황가밴드: 화면 흐름 (타이틀 → 무대 선택 → 플레이 → 결과 → 스토리 → 엔딩)"""
-import os, sys, signal
+import os, sys, time, signal
 from PIL import Image, ImageEnhance
 from display import WIDTH, HEIGHT
 from graphics import arrow, COLORS
-from stages import STAGES
+from stages import STAGES, SECRET
 from play import Play
 import save, audio, calibrate
 from ui import (disp, backlight, controls, img, draw, small, mid, big, huge, ksmall, kmid,
@@ -11,6 +11,9 @@ from ui import (disp, backlight, controls, img, draw, small, mid, big, huge, ksm
 
 # 서비스가 멈출 때(SIGTERM)도 finally가 실행되게: 신호를 받으면 정상 종료로 바꿈
 signal.signal(signal.SIGTERM, lambda *args: sys.exit(0))
+
+SECRET_CODE = ["UP", "UP", "DOWN", "DOWN", "LEFT", "RIGHT", "LEFT", "RIGHT"]   # 비밀 커맨드
+SECRET_IDX = len(STAGES)              # 비밀 무대 번호 (보통 무대 다음)
 
 # ========== 화면: 타이틀 ==========
 def load_title_bg():
@@ -24,7 +27,7 @@ def load_title_bg():
 TITLE_BG = load_title_bg()            # 시작할 때 한 번만 읽어 둠
 
 def title_screen():
-    """A면 'start', B면 'sync'"""
+    """A면 'start', B면 'sync', 비밀 커맨드면 'secret'"""
     if TITLE_BG:
         img.paste(TITLE_BG)
     else:
@@ -37,7 +40,30 @@ def title_screen():
     text_c("PRESS A", 205, mid, WHITE, stroke=2)
     text_c("B: 싱크 조절", 226, ksmall, (200, 200, 200), stroke=2)
     disp.image(img)
-    return "start" if controls.wait_for("A", "B") == "A" else "sync"
+    history = []                                    # 최근에 누른 방향키들
+    while True:
+        name = controls.wait_for("A", "B", "UP", "DOWN", "LEFT", "RIGHT")
+        if name == "A":
+            return "start"
+        if name == "B":
+            return "sync"
+        history = (history + [name])[-len(SECRET_CODE):]   # 최근 8개만 기억
+        if history == SECRET_CODE:
+            return "secret"
+
+# ========== 비밀 무대 ==========
+def secret_stage(data):
+    clear()
+    text_c("SECRET STAGE", 100, big, (255, 80, 160), stroke=2)
+    text_c(SECRET["kr"], 135, kmid)
+    disp.image(img)
+    time.sleep(1.5)
+    while True:
+        sc = Play(SECRET_IDX, data.get("offset", 0.0)).run()
+        if sc is None:                                  # 플레이 중 B → 타이틀
+            return
+        if result_screen(sc, SECRET_IDX, data) != "retry":
+            return
 
 # ========== 화면: 무대 선택 ==========
 def stage_screen(data, sel):
@@ -78,14 +104,17 @@ def stage_screen(data, sel):
 
 # ========== 화면: 결과 ==========
 def result_screen(sc, stage_idx, data):
+    secret = stage_idx == SECRET_IDX
+    stg = SECRET if secret else STAGES[stage_idx]
     cleared = not sc.failed()
     gained = 0
     if cleared:
-        gained = int(STAGES[stage_idx]["fans"] * sc.accuracy())
+        gained = int(stg["fans"] * sc.accuracy())
         data["fans"] += gained
         key = str(stage_idx)
         data["best"][key] = max(data["best"].get(key, 0), sc.score)
-        data["unlocked"] = max(data["unlocked"], min(len(STAGES), stage_idx + 2))
+        if not secret:                                  # 비밀 무대는 해금에 영향 없음
+            data["unlocked"] = max(data["unlocked"], min(len(STAGES), stage_idx + 2))
         save.save(data)
 
     clear()
@@ -138,6 +167,9 @@ try:
         action = title_screen()
         if action == "sync":                       # B → 싱크 조절
             calibrate.run(data)
+            continue
+        if action == "secret":                     # 비밀 커맨드 → 비밀 무대
+            secret_stage(data)
             continue
         while True:
             s = stage_screen(data, sel)
